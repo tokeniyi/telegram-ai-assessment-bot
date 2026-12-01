@@ -192,7 +192,9 @@ async def grade(svc: Services, submission_id: int, notify_failure: bool = True) 
         results, overall = await svc.ai.grade(questions, submission["raw_text"])
     except AIError as exc:
         svc.db.mark_submission_failed(submission_id, str(exc), notify=notify_failure)
-        event(log, "grading.failed", logging.ERROR, **fields, seconds=time.monotonic() - started, error=str(exc))
+        event(log, "grading.failed", logging.ERROR, **fields, seconds=time.monotonic() - started,
+              request_id=exc.request_id, error_category=exc.error_category,
+              exception_type=type(exc).__name__, error=str(exc))
         raise
     score = round(sum(r["awarded"] for r in results), 2)
     maximum = total_points(questions)
