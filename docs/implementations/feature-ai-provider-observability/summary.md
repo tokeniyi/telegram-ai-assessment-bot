@@ -42,7 +42,7 @@ The issue-by-issue remediation is in [issues-and-fixes.md](issues-and-fixes.md),
 
 ## Final status
 
-**Audit and documentation prepared. Runtime implementation and runtime verification are still outstanding.** Do not treat the proposed fixes as deployed or complete.
+**Audit and documentation prepared. Runtime implementation and the new provider-specific verification remain outstanding.** No tests were run locally; the repository's existing PR CI workflow runs the current full test suite, but that baseline suite does not yet contain the proposed observability-specific tests. Do not treat the proposed fixes as deployed or complete.
 
 ## Pull request
 
