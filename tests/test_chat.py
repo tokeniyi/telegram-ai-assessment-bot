@@ -2,7 +2,7 @@
 
 import json
 
-from bot.ai import AIError
+from bot.ai import AIError, AIUnavailable
 from bot.ai.service import AssessmentAI
 from bot.handlers.chat import looks_like_answer
 from tests.conftest import ADMIN_ID, STUDENT_ID
@@ -153,7 +153,7 @@ async def test_undo_of_the_only_message_clears_the_draft(harness):
 async def test_ai_down_keeps_answer_looking_text(harness):
     h = harness
     await publish(h)
-    h.ai.error = AIError("down")
+    h.ai.error = AIUnavailable("down")
     await h.text(STUDENT_ID, "1. B")
     assert h.tg.last_keyboard(STUDENT_ID) == ["ans:submit:1", "ans:undo:1", "ans:clear:0"]
     await h.text(STUDENT_ID, "more of my answer without a number")  # a draft exists: still an answer
