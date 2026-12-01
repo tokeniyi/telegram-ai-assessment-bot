@@ -359,8 +359,9 @@ class AssessmentAI:
             event(log, "ai.provider.failed", logging.ERROR, **common,
                   duration_seconds=duration, **diagnostics)
             # Keep the established event for existing Railway filters/alerts.
-            event(log, "ai.unavailable", logging.WARNING, **common,
-                  duration_seconds=duration, error_category=exc.error_category, error=str(exc))
+            event(log, "ai.unavailable", logging.WARNING, **common, kind=kind,
+                  duration_seconds=duration, seconds=duration,
+                  error_category=exc.error_category, error=str(exc))
             event(log, "ai.request.failed", logging.ERROR, **common,
                   duration_seconds=duration, **diagnostics)
             if self.observer:
@@ -382,6 +383,9 @@ class AssessmentAI:
         duration = time.monotonic() - started
         event(log, "ai.request.succeeded", logging.INFO, **common, duration_seconds=duration,
               response_length=len(reply))
+        # Keep the original DEBUG event for consumers that already filter by ai.request.
+        event(log, "ai.request", logging.DEBUG, kind=kind, model=model, seconds=duration,
+              request_id=request_id, provider=provider, operation=kind, attempt=attempt)
         if self.observer:
             await self.observer.ai_succeeded()
         return reply
