@@ -5,7 +5,7 @@
 | Feature | AI provider error logging and diagnostics |
 | Branch | `feat/ai-provider-observability-audit` |
 | Pull request | [#21](https://github.com/tokeniyi/telegram-ai-assessment-bot/pull/21) |
-| Status | In review; proposed plan only, no runtime code changes |
+| Status | In review; runtime fixes and regression tests implemented |
 
 ## 1. Design principles
 
@@ -173,3 +173,30 @@ Create `tests/test_ai_providers.py` with mocked Anthropic and OpenAI-compatible 
 No new environment variable is required for the core change. No database schema change is expected. Existing provider configuration, prompts, retry count, outage threshold, administrator messages and student-facing messages should remain compatible.
 
 The implementation must keep both existing log formats working and must not introduce provider-specific network dependencies beyond the existing SDKs.
+
+
+## 9. Implemented changes on this branch
+
+The proposed design above has been applied in the feature branch.
+
+| File | Implemented change |
+|---|---|
+| bot/ai/providers.py | AIError now carries request_id and error_category. Provider HTTP error messages no longer interpolate the provider's free-form response message, preventing that content from flowing into logs or administrator error records. |
+| bot/ai/service.py | Each logical JSON operation gets one request ID reused across both validation attempts. Emits ai.request.started, ai.request.succeeded, ai.provider.failed, ai.response.invalid, ai.request.retry and ai.request.failed. Success is visible at INFO. Existing ai.request and ai.unavailable events remain for compatibility. |
+| bot/ai/service.py | Safely extracts SDK exception class, category, HTTP status, scalar provider error type/code, request ID, Retry-After and connection cause class/errno. Quota exhaustion is only classified for a small explicit set of provider codes; otherwise 429 remains rate_limit. |
+| bot/ai/service.py | Removes raw model output and model-supplied validation values from validation logs and final AIError messages. Invalid responses log only attempt, generic validation category, exception class and response character count. |
+| bot/handlers/chat.py | Emits chat.classification.failed with the service request ID and failure category. |
+| bot/handlers/work.py | Adds request ID, failure category and exception class to grading.failed. |
+| tests/test_ai_providers.py | Adds offline mocked Anthropic and OpenAI-compatible exception-mapping and metadata tests. |
+| tests/test_ai_observability.py | Covers success visibility, logical request correlation, malformed-response retry/failure, private-content redaction, rate-limit metadata, quota classification and outage-observer semantics. |
+| tests/test_chat.py, tests/test_visibility.py, tests/test_flow.py | Cover handler correlation and use AIUnavailable for simulated transport outages while retaining AIError for unusable replies. |
+
+### Compatibility and limits
+
+- No database schema or environment-variable changes were made.
+- The existing AIUnavailable versus AIError distinction remains: only provider unavailability increments outage monitoring; an unusable provider response counts as evidence the provider answered.
+- The old ai.request DEBUG event and ai.unavailable warning event remain available to existing Railway filters.
+- Provider error metadata is best-effort and omits missing or unsupported fields. Quota detection is deliberately conservative; unrecognized quota wording is not guessed.
+- No unsanitized exception traceback or provider response body is written by the new AI request lifecycle.
+- This service-level correlation covers the AssessmentAI request path. Direct OCR provider calls and the separate /status health check are not assigned these logical request IDs by this change.
+- CI verification is pending; see testing.md.
