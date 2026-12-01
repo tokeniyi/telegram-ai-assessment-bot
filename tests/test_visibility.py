@@ -28,7 +28,12 @@ from tests.conftest import ADMIN_ID, STUDENT_ID, Crash
 from tests.test_deploy import ROOT, ThreadedFakeBotAPI, bot_env, free_port, health
 from tests.test_recovery import STUDENTS, draft_with_students, expire_grading_leases
 
+class APIConnectionError(Exception):
+    pass
+
+
 DOWN = AIUnavailable("Could not reach the AI provider. Check AI_BASE_URL and the network.")
+DOWN.__cause__ = APIConnectionError("connection refused")
 
 
 async def status_text(h):
