@@ -17,7 +17,11 @@ log = logging.getLogger(__name__)
 
 
 class AIError(Exception):
-    """An AI request failed. The message is safe to show to an admin."""
+    """An AI request failed; request_id correlates it with structured AI logs."""
+
+    def __init__(self, message: str, *, request_id: str | None = None):
+        super().__init__(message)
+        self.request_id = request_id
 
 
 class AIUnavailable(AIError):
@@ -79,7 +83,7 @@ class AnthropicProvider:
         except sdk.AuthenticationError as exc:
             raise AIUnavailable("The AI provider rejected the API key. Check AI_API_KEY in .env.") from exc
         except sdk.APIStatusError as exc:
-            raise AIUnavailable(f"The AI provider returned an error ({exc.status_code}): {exc.message}") from exc
+            raise AIUnavailable(f"The AI provider returned an HTTP error ({exc.status_code}).") from exc
         except sdk.APIConnectionError as exc:
             raise AIUnavailable("Could not reach the AI provider. Check the network connection.") from exc
         return "reachable"
