@@ -218,3 +218,28 @@ The example describes the desired event sequence, not current log output. The op
 | Provider-specific tests | No dedicated SDK exception test module was found |
 
 **Recommendation:** treat this as an observability and privacy improvement, not a provider architecture rewrite. The implementation plan is in [implementation.md](implementation.md); the proposed test and acceptance matrix is in [testing.md](testing.md).
+
+
+## 12. Implementation status on the feature branch
+
+The recommendations above have now been applied in code, subject to CI verification.
+
+| Original category / finding | Implemented change |
+|---|---|
+| Invalid API key | Authentication exceptions are classified as authentication. SDK exception type, status, safe provider code/type and provider request ID are extracted when present. |
+| Rate limit / exhausted quota | RateLimitError is classified as rate_limit by default. quota_exhausted is used only for explicit known codes such as insufficient_quota, quota_exceeded and billing_hard_limit_reached. Retry-After is parsed when present. |
+| Invalid model ID | NotFoundError is classified as model_not_found and kept distinct from 403 permission failures. |
+| Insufficient model permissions | PermissionDeniedError is classified as permission_denied with safe status/code/request metadata. |
+| Network failure | APIConnectionError is classified as network. Nested cause class and numeric errno are included when available; raw cause text is not logged. |
+| Provider HTTP/server error | Remaining status exceptions use provider_http_error and structured HTTP status/provider metadata. Adapter error messages no longer copy the provider's free-form message. |
+| Invalid AI response | Dedicated invalid/retry/final-failure events; response character count only; raw output and validation values are omitted from logs and the final error message. The provider success is still recorded, and the outage monitor is not incremented. |
+| Provider identity and request correlation | Provider/model/operation/attempt/request_id are standard event fields. A single ID follows the logical request across validation attempts and into chat/grading failure events. |
+| Successful request visibility | ai.request.succeeded is emitted at INFO; the prior ai.request DEBUG event is retained for compatibility. |
+| Test coverage | New offline adapter and service observability suites plus handler-level correlation assertions. |
+
+### Remaining limitations
+
+- Provider metadata fields depend on what the SDK/provider actually returns. Missing metadata is omitted.
+- Quota exhaustion is only detected for the explicitly enumerated provider error codes; other provider-specific codes may need to be added after observing real sanitized metadata.
+- The new correlation lifecycle applies to AssessmentAI operations. Direct OCR provider invocations and the separate /status check are not wrapped by this request-ID lifecycle.
+- Automated CI is running; see testing.md for the exact verification status.
