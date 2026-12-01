@@ -222,7 +222,7 @@ The example describes the desired event sequence, not current log output. The op
 
 ## 12. Implementation status on the feature branch
 
-The recommendations above have now been applied in code, subject to CI verification.
+The recommendations above have been applied in code. Follow-up regression tests cover 404 model-versus-endpoint classification, missing metadata, malformed Retry-After, empty provider replies and credential-string privacy. Full-suite CI run #65 is in progress.
 
 | Original category / finding | Implemented change |
 |---|---|
@@ -242,4 +242,4 @@ The recommendations above have now been applied in code, subject to CI verificat
 - Provider metadata fields depend on what the SDK/provider actually returns. Missing metadata is omitted.
 - Quota exhaustion is only detected for the explicitly enumerated provider error codes; other provider-specific codes may need to be added after observing real sanitized metadata.
 - The new correlation lifecycle applies to AssessmentAI operations. Direct OCR provider invocations and the separate /status check are not wrapped by this request-ID lifecycle.
-- Automated CI is running; see testing.md for the exact verification status.
+- Full-suite CI run #65 is in progress for the follow-up source and test changes; see testing.md for the prior completed run and current verification state.
