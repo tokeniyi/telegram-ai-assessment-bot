@@ -5,7 +5,7 @@
 | Feature | AI provider error logging and diagnostics |
 | Branch | **feat/ai-provider-observability-audit** |
 | Pull request | [#21](https://github.com/tokeniyi/telegram-ai-assessment-bot/pull/21) |
-| Status | Follow-up regression tests included; post-correction full-suite CI verification in progress |
+| Status | Follow-up regression tests included; full-suite CI passed on the code/test commit |
 
 ## 1. Current test coverage
 
@@ -110,17 +110,17 @@ The CI workflow at .github/workflows/tests.yml already runs the full pytest suit
 
 ## 6. Verification status
 
-The original full-suite workflow **#64** completed successfully with **366 passed, 2 skipped**. That run predates the follow-up edge-case tests described below and is not the final verification for the current code.
+The original full-suite workflow **#64** completed successfully with **366 passed, 2 skipped**, before the follow-up edge-case tests were added.
 
-The post-correction full-suite workflow **#65** was triggered for commit `63c835765cfb0f166e2b2544f5d3ebaa317c119c` and was still running when this document was updated. Its completed result must be checked in the PR's Actions/checks section and recorded before merge.
+Full-suite CI workflow #65 completed successfully on commit `63c835765cfb0f166e2b2544f5d3ebaa317c119c`: **382 passed, 2 skipped in 140.03 seconds**. This commit contains the runtime correction and expanded regression tests. Subsequent commits updated documentation only; no source or test files changed after the verified commit.
 
-The workflow runs `python -m pytest -q` with PostgreSQL 16. No live provider API request or production credential is used by the provider regression tests. No local pytest run is claimed.
+The workflow ran `python -m pytest -q` with PostgreSQL 16. No live provider API request or production credential is used by the provider regression tests. No local pytest run is claimed.
 
 
 ## 7. Tests added in this implementation
 
-- tests/test_ai_providers.py: mocked exception translation for both adapters, cause chaining, HTTP status errors, API connection failures, request-ID/Retry-After extraction, quota code classification and safe cause metadata.
-- tests/test_ai_observability.py: INFO-level success visibility; one request ID across retry attempts; validation response privacy; final failure metadata; provider request ID and Retry-After; and provider-response rejection remaining distinct from outages.
+- tests/test_ai_providers.py: mocked exception translation for both adapters, cause chaining, HTTP status errors, 404 model-versus-endpoint classification, ambiguous/missing metadata, malformed Retry-After, quota code classification, empty provider responses and safe cause metadata.
+- tests/test_ai_observability.py: INFO-level success visibility; one request ID across retry attempts; validation and empty-response failure semantics; response/prompt privacy; credential-string privacy in text and JSON logs; final failure metadata; and provider-response rejection remaining distinct from outages.
 - tests/test_chat.py: verifies chat handler failure event uses the same request ID as the service failure.
 - tests/test_visibility.py: verifies grading failure event shares the service request ID and network category.
 - tests/test_flow.py and tests/test_chat.py: outage simulations use AIUnavailable where they mean a provider/transport outage.

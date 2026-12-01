@@ -222,7 +222,7 @@ The example describes the desired event sequence, not current log output. The op
 
 ## 12. Implementation status on the feature branch
 
-The recommendations above have been applied in code. Follow-up regression tests cover 404 model-versus-endpoint classification, missing metadata, malformed Retry-After, empty provider replies and credential-string privacy. Full-suite CI run #65 is in progress.
+The recommendations above have been applied in code. Follow-up regression tests cover 404 model-versus-endpoint classification, missing metadata, malformed Retry-After, empty provider replies and credential-string privacy. Full-suite CI workflow #65 completed successfully on commit `63c835765cfb0f166e2b2544f5d3ebaa317c119c`: **382 passed, 2 skipped in 140.03 seconds**. This commit contains the runtime correction and expanded regression tests. Subsequent commits updated documentation only; no source or test files changed after the verified commit.
 
 | Original category / finding | Implemented change |
 |---|---|
@@ -242,4 +242,4 @@ The recommendations above have been applied in code. Follow-up regression tests 
 - Provider metadata fields depend on what the SDK/provider actually returns. Missing metadata is omitted.
 - Quota exhaustion is only detected for the explicitly enumerated provider error codes; other provider-specific codes may need to be added after observing real sanitized metadata.
 - The new correlation lifecycle applies to AssessmentAI operations. Direct OCR provider invocations and the separate /status check are not wrapped by this request-ID lifecycle.
-- Full-suite CI run #65 is in progress for the follow-up source and test changes; see testing.md for the prior completed run and current verification state.
+- The follow-up source and test changes passed full-suite CI run #65; later commits in this PR updated documentation only.

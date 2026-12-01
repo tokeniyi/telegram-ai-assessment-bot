@@ -5,7 +5,7 @@
 | Feature | AI provider error logging and diagnostics |
 | Branch | `feat/ai-provider-observability-audit` |
 | Pull request | [#21](https://github.com/tokeniyi/telegram-ai-assessment-bot/pull/21) |
-| Status | Runtime implementation and follow-up corrections included; final CI verification in progress |
+| Status | Runtime implementation and follow-up corrections included; full-suite CI passed; not yet merged |
 
 ## Objective
 
@@ -37,8 +37,8 @@ All new provider tests are offline and mocked. They do not use real provider cre
 
 ## Verification
 
-- Earlier full-suite workflow #64 passed: **366 passed, 2 skipped**. This run predates the follow-up regression tests and must not be treated as verification of those additions.
-- Full-suite workflow #65 was triggered for the follow-up source and test changes at commit `63c835765cfb0f166e2b2544f5d3ebaa317c119c`. It was still running when this document was updated; the final result must be recorded from GitHub Actions before merge.
+- Earlier full-suite workflow #64 passed **366 tests, 2 skipped**, before the follow-up regression tests.
+- Full-suite CI workflow #65 completed successfully on commit `63c835765cfb0f166e2b2544f5d3ebaa317c119c`: **382 passed, 2 skipped in 140.03 seconds**. This commit contains the runtime correction and expanded regression tests. Subsequent commits updated documentation only; no source or test files changed after the verified commit.
 - No local pytest run or live-provider verification is claimed.
 
 ## Operational boundaries
