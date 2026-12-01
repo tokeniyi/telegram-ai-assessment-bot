@@ -5,7 +5,7 @@
 | Feature | AI provider error logging and diagnostics |
 | Branch | `feat/ai-provider-observability-audit` |
 | Pull request | [#21](https://github.com/tokeniyi/telegram-ai-assessment-bot/pull/21) |
-| Status | In review; runtime changes not included |
+| Status | Runtime implementation included; follow-up regression tests added; CI verification in progress |
 
 ## Objective
 
@@ -70,4 +70,12 @@ An operator should be able to identify the provider, configured model, operation
 - `AIMonitor` and the established rule that only provider availability failures count toward an outage.
 - Existing offline test doubles and PostgreSQL-backed test harness.
 
-Runtime changes and regression tests are now included on this feature branch. The implementation record below distinguishes the source-level baseline from the fixes made; CI verification is pending.
+Runtime changes and regression tests are included on this feature branch. The implementation record below distinguishes the source-level baseline from the fixes made.
+
+## Implementation and verification status
+
+- Provider error classification now uses explicit provider error codes/types before describing a 404 as a missing model. Explicit route/endpoint failures use `provider_endpoint_error`; ambiguous 404s remain `provider_http_error`.
+- Regression tests cover model-versus-endpoint 404s, ambiguous/missing metadata, malformed Retry-After, empty provider responses and credential-string privacy.
+- The original full-suite CI run (#64) passed 366 tests with 2 skipped, but it predates these follow-up tests.
+- The post-correction full-suite workflow (#65) is running for commit `63c835765cfb0f166e2b2544f5d3ebaa317c119c`. Its result must be checked before merge.
+- No live provider API request or production credential was used. This branch is not deployed until PR #21 is merged.
