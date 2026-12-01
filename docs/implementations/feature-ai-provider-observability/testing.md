@@ -9,7 +9,7 @@
 
 ## 1. Current test coverage
 
-The repository currently has useful AI-related tests:
+The repository has useful existing AI-related tests:
 
 | Existing test file | Relevant coverage |
 |---|---|
@@ -19,9 +19,9 @@ The repository currently has useful AI-related tests:
 | tests/test_recovery.py | Failed and interrupted work recovery |
 | tests/conftest.py | Fake AI provider, Telegram API harness and PostgreSQL test isolation |
 
-The repository tree does not contain a dedicated tests/test_ai_providers.py or tests/test_ai_observability.py at the audit baseline. The existing fake provider is useful for application tests, but it does not verify the actual exception mapping of the Anthropic and OpenAI SDK adapters.
+The audit baseline did not contain dedicated provider/observability test modules. This branch adds tests/test_ai_providers.py and tests/test_ai_observability.py. The first uses mocked SDK exception classes and clients; the second captures service events and verifies correlation, retries, privacy and observer behaviour.
 
-## 2. Proposed test modules
+## 2. Added test modules
 
 ### tests/test_ai_providers.py
 
@@ -110,6 +110,17 @@ The CI workflow at .github/workflows/tests.yml already runs the full pytest suit
 
 ## 6. Verification status
 
-**No tests were added or executed locally in this branch.** The repository's existing pull-request workflow automatically runs the full pytest suite with PostgreSQL 16; check the PR's Actions/checks section for its current result. This documentation branch adds no provider-specific tests, and no live provider API verification has been performed.
+**Tests have been added but not executed locally in this environment.** The repository's existing pull-request workflow automatically runs the full pytest suite with PostgreSQL 16. The latest feature-branch run is pending at the time this file was updated; check the PR's Actions/checks section for the completed result. No live provider API request or production credential is used by the new tests.
 
 A final implementation report must record exact command output and results. Do not mark a test as passing based only on a source inspection or a mocked design.
+
+
+## 7. Tests added in this implementation
+
+- tests/test_ai_providers.py: mocked exception translation for both adapters, cause chaining, HTTP status errors, API connection failures, request-ID/Retry-After extraction, quota code classification and safe cause metadata.
+- tests/test_ai_observability.py: INFO-level success visibility; one request ID across retry attempts; validation response privacy; final failure metadata; provider request ID and Retry-After; and provider-response rejection remaining distinct from outages.
+- tests/test_chat.py: verifies chat handler failure event uses the same request ID as the service failure.
+- tests/test_visibility.py: verifies grading failure event shares the service request ID and network category.
+- tests/test_flow.py and tests/test_chat.py: outage simulations use AIUnavailable where they mean a provider/transport outage.
+
+The tests are offline/mock based and are intended to run as part of the existing full pytest workflow. Exact pass/fail counts must be recorded after CI completes.
