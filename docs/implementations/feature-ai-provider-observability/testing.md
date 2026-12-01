@@ -110,6 +110,6 @@ The CI workflow at .github/workflows/tests.yml already runs the full pytest suit
 
 ## 6. Verification status
 
-**Not executed in this branch.** This branch documents the source-level findings and proposed test strategy only. No provider test module has been added, no test command has been run, and no live API verification has been performed.
+**No tests were added or executed locally in this branch.** The repository's existing pull-request workflow automatically runs the full pytest suite with PostgreSQL 16; check the PR's Actions/checks section for its current result. This documentation branch adds no provider-specific tests, and no live provider API verification has been performed.
 
 A final implementation report must record exact command output and results. Do not mark a test as passing based only on a source inspection or a mocked design.
