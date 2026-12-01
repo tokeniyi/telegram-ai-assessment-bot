@@ -4,8 +4,8 @@
 |---|---|
 | Feature | AI provider error logging and diagnostics |
 | Branch | **feat/ai-provider-observability-audit** |
-| Pull request | Not opened yet |
-| Status | Documentation-only audit; remediation remains outstanding |
+| Pull request | [#21](https://github.com/tokeniyi/telegram-ai-assessment-bot/pull/21) |
+| Status | Documentation PR #21 open for review; remediation remains outstanding |
 
 ## Accomplished
 
@@ -46,4 +46,4 @@ The issue-by-issue remediation is in [issues-and-fixes.md](issues-and-fixes.md),
 
 ## Pull request
 
-Not opened yet.
+[#21 — AI provider observability audit and remediation plan](https://github.com/tokeniyi/telegram-ai-assessment-bot/pull/21)
