@@ -2,7 +2,7 @@
 
 import json
 
-from bot.ai import AIError
+from bot.ai import AIError, AIUnavailable
 from tests.conftest import ADMIN_ID, STUDENT_ID
 
 MATERIAL = ("Mitochondria produce most of the cell's ATP. Osmosis is the movement of water "
@@ -91,7 +91,7 @@ async def test_failed_grading_is_kept_and_regraded(harness):
     h = harness
     await publish(h)
     await h.text(STUDENT_ID, "1. B 2. water")
-    h.ai.error = AIError("provider down")
+    h.ai.error = AIUnavailable("provider down")
     await h.press(STUDENT_ID, "ans:submit:1")
     assert h.db.get_submission(1)["status"] == "failed"
     assert "saved" in h.tg.texts(STUDENT_ID)[-1]
