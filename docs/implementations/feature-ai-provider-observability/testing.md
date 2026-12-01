@@ -5,7 +5,7 @@
 | Feature | AI provider error logging and diagnostics |
 | Branch | **feat/ai-provider-observability-audit** |
 | Pull request | [#21](https://github.com/tokeniyi/telegram-ai-assessment-bot/pull/21) |
-| Status | In review; test plan documented, no tests added or executed in this documentation-only branch |
+| Status | In review; regression tests added, local test suite not run, PR CI running |
 
 ## 1. Current test coverage
 
