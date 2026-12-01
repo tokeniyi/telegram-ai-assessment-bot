@@ -70,4 +70,4 @@ An operator should be able to identify the provider, configured model, operation
 - `AIMonitor` and the established rule that only provider availability failures count toward an outage.
 - Existing offline test doubles and PostgreSQL-backed test harness.
 
-No runtime implementation is claimed in this documentation branch. The recommended changes and their acceptance tests are recorded as planned work, not completed work.
+Runtime changes and regression tests are now included on this feature branch. The implementation record below distinguishes the source-level baseline from the fixes made; CI verification is pending.
