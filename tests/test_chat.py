@@ -163,7 +163,7 @@ async def test_ai_down_keeps_answer_looking_text(harness):
 async def test_ai_down_does_not_save_small_talk(harness):
     h = harness
     await publish(h)
-    h.ai.error = AIError("down")
+    h.ai.error = AIUnavailable("down")
     await h.text(STUDENT_ID, "hey")
     assert "could not reach my AI" in h.tg.texts(STUDENT_ID)[-1]
     h.ai.error = None
