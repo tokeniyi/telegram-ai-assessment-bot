@@ -228,10 +228,10 @@ The recommendations above have been applied in code. Follow-up regression tests 
 |---|---|
 | Invalid API key | Authentication exceptions are classified as authentication. SDK exception type, status, safe provider code/type and provider request ID are extracted when present. |
 | Rate limit / exhausted quota | RateLimitError is classified as rate_limit by default. quota_exhausted is used only for explicit known codes such as insufficient_quota, quota_exceeded and billing_hard_limit_reached. Retry-After is parsed when present. |
-| Invalid model ID | NotFoundError is classified as model_not_found and kept distinct from 403 permission failures. |
+| Invalid model ID / endpoint | Explicit model error codes/types map to model_not_found; explicit endpoint/route codes map to provider_endpoint_error; ambiguous 404s remain provider_http_error. Permission failures remain distinct. |
 | Insufficient model permissions | PermissionDeniedError is classified as permission_denied with safe status/code/request metadata. |
 | Network failure | APIConnectionError is classified as network. Nested cause class and numeric errno are included when available; raw cause text is not logged. |
-| Provider HTTP/server error | Remaining status exceptions use provider_http_error and structured HTTP status/provider metadata. Adapter error messages no longer copy the provider's free-form message. |
+| Provider HTTP/server error | Remaining HTTP status exceptions use provider_http_error and structured HTTP status/provider metadata. Explicit endpoint/route 404 codes use provider_endpoint_error. Adapter error messages do not copy free-form provider messages. |
 | Invalid AI response | Dedicated invalid/retry/final-failure events; response character count only; raw output and validation values are omitted from logs and the final error message. The provider success is still recorded, and the outage monitor is not incremented. |
 | Provider identity and request correlation | Provider/model/operation/attempt/request_id are standard event fields. A single ID follows the logical request across validation attempts and into chat/grading failure events. |
 | Successful request visibility | ai.request.succeeded is emitted at INFO; the prior ai.request DEBUG event is retained for compatibility. |
