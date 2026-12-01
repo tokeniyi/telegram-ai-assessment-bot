@@ -6,6 +6,7 @@ import pytest
 
 from bot.ai.providers import AIError, AIUnavailable
 from bot.ai.service import AssessmentAI
+from bot.logs import JsonFormatter
 
 
 class ReplyProvider:
@@ -165,3 +166,53 @@ async def test_unusable_provider_response_is_not_counted_as_outage(caplog):
     assert not records_for(caplog, "ai.provider.failed")
     (failed,) = records_for(caplog, "ai.request.failed")
     assert failed.fields["error_category"] == "provider_response_rejected"
+
+
+
+async def test_empty_replies_are_response_failures_not_provider_outages(caplog):
+    caplog.set_level(logging.DEBUG, logger="bot.ai.service")
+    observer = Observer()
+    ai = AssessmentAI(ReplyProvider(["", ""]), 5, 30, observer=observer)
+
+    with pytest.raises(AIError) as captured:
+        await ai._json_call("system", "user", lambda payload: payload, kind="generate")
+
+    assert captured.value.error_category == "invalid_response"
+    assert observer.successes == 2
+    assert observer.failures == []
+    assert not records_for(caplog, "ai.provider.failed")
+    assert len(records_for(caplog, "ai.response.invalid")) == 2
+    assert len(records_for(caplog, "ai.request.succeeded")) == 2
+
+
+async def test_provider_exception_credentials_and_free_form_cause_are_not_logged(caplog):
+    caplog.set_level(logging.DEBUG, logger="bot.ai.service")
+    api_key = "TEST_API_KEY_DO_NOT_LOG"
+    bearer = "TEST_BEARER_TOKEN_DO_NOT_LOG"
+
+    cause = RateLimitError()
+    cause.args = (f"Authorization: Bearer {bearer}; api_key={api_key}",)
+    cause.body = {
+        "error": {
+            "type": "rate_limit_error",
+            "code": "rate_limit_exceeded",
+            "message": f"provider echoed {api_key} and {bearer}",
+        }
+    }
+
+    class FailingProvider(ReplyProvider):
+        async def complete(self, system, user):
+            raise AIUnavailable("The AI provider is rate limiting requests.") from cause
+
+    ai = AssessmentAI(FailingProvider([]), 5, 30)
+    with pytest.raises(AIUnavailable) as captured:
+        await ai._json_call("private system prompt", "private user prompt",
+                            lambda payload: payload, kind="chat")
+
+    rendered_json = "\n".join(JsonFormatter().format(record) for record in caplog.records)
+    rendered = caplog.text + rendered_json + str(captured.value)
+    assert api_key not in rendered
+    assert bearer not in rendered
+    assert "private system prompt" not in rendered
+    assert "private user prompt" not in rendered
+    assert "provider_error_code=rate_limit_exceeded" in caplog.text
