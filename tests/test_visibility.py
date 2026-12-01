@@ -426,7 +426,10 @@ async def test_failures_are_logged_as_events(harness, caplog):
     await h.press(STUDENTS[0], "ans:submit:1")
     (failed,) = events(caplog, "grading.failed")
     assert failed.levelno == logging.ERROR and "Could not reach" in failed.fields["error"]
-    assert events(caplog, "ai.unavailable")[0].fields["kind"] == "grade"
+    (unavailable,) = events(caplog, "ai.unavailable")
+    assert unavailable.fields["kind"] == "grade"
+    assert failed.fields["request_id"] == unavailable.fields["request_id"]
+    assert failed.fields["error_category"] == "network"
 
 
 def test_json_lines_carry_the_event_fields():
