@@ -22,6 +22,7 @@ stages"). They use the same five files.
 
 | Feature | Topic | Branch | PR | Status | Docs |
 |---|---|---|---|---|---|
+| AI provider observability | Error classification, request correlation, safe diagnostics and provider test plan | `feat/ai-provider-observability-audit` | Pending | Documentation in review | [overview](feature-ai-provider-observability/overview.md) · [implementation](feature-ai-provider-observability/implementation.md) · [issues](feature-ai-provider-observability/issues-and-fixes.md) · [testing](feature-ai-provider-observability/testing.md) · [summary](feature-ai-provider-observability/summary.md) |
 | Study check-ins | AI-written check-ins every few days for students who opt in | `claude/modest-allen-wfagwm` | [#19](https://github.com/tokeniyi/telegram-ai-assessment-bot/pull/19) | In review | [overview](feature-study-checkins/overview.md) · [implementation](feature-study-checkins/implementation.md) · [issues](feature-study-checkins/issues-and-fixes.md) · [testing](feature-study-checkins/testing.md) · [summary](feature-study-checkins/summary.md) |
 
 ## Before the staged roadmap
