@@ -19,9 +19,12 @@ log = logging.getLogger(__name__)
 class AIError(Exception):
     """An AI request failed; request_id correlates it with structured AI logs."""
 
-    def __init__(self, message: str, *, request_id: str | None = None):
+    def __init__(
+        self, message: str, *, request_id: str | None = None, error_category: str | None = None,
+    ):
         super().__init__(message)
         self.request_id = request_id
+        self.error_category = error_category
 
 
 class AIUnavailable(AIError):
