@@ -67,7 +67,8 @@ async def test_malformed_response_retry_keeps_one_request_id_and_never_logs_repl
     invalid = records_for(caplog, "ai.response.invalid")
     retry = records_for(caplog, "ai.request.retry")
     succeeded = records_for(caplog, "ai.request.succeeded")
-    assert len(invalid) == 1 and len(retry) == 1 and len(succeeded) == 1
+    assert len(invalid) == 1 and len(retry) == 1 and len(succeeded) == 2
+    assert [record.fields["attempt"] for record in succeeded] == [1, 2]
     request_ids = {
         invalid[0].fields["request_id"],
         retry[0].fields["request_id"],
