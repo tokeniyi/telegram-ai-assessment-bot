@@ -24,6 +24,7 @@ from telegram.ext import Application, ContextTypes, MessageHandler, filters
 
 from .. import deadlines, guidance
 from ..ai import AIError
+from ..logs import event
 from ..utils import esc, num, send_blocks, services
 from . import student
 
@@ -125,7 +126,9 @@ async def _route(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str) 
             can_answer=assessment is not None,
         )
     except AIError as exc:
-        log.error("Chat classification failed: %s", exc)
+        event(log, "chat.classification.failed", logging.ERROR, user=user.id,
+              request_id=exc.request_id, error_category=exc.error_category,
+              exception_type=type(exc).__name__)
         # Never lose an answer because the AI is down: keep what clearly is one.
         if assessment is not None and (student.draft_parts(context, user.id, assessment["id"]) or looks_like_answer(text)):
             await student.add_to_draft(update, context, text)
