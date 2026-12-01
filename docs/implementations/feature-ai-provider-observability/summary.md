@@ -15,7 +15,8 @@
 - Reviewed outage monitoring and administrator notifications in bot/alerts.py.
 - Reviewed chat classification and grading failure reporting in bot/handlers/chat.py and bot/handlers/work.py.
 - Compared the findings with the current tests, CI setup and existing implementation-documentation conventions.
-- Documented all seven failure categories, cross-cutting diagnostic gaps, the response-logging privacy issue, recommended event schema, correlation-ID lifecycle, implementation touchpoints and a provider-specific test matrix.
+- Documented all seven failure categories, cross-cutting diagnostic gaps, the response-logging privacy issue, event schema, correlation-ID lifecycle, implementation touchpoints and provider-specific test matrix.
+- Implemented the provider/service/handler logging changes and added offline regression tests in this same branch.
 
 ## Changes and decisions
 
@@ -29,7 +30,7 @@
 
 ## Outstanding work
 
-This PR records the audit and implementation plan; it does not implement runtime fixes. The follow-up code change should:
+This PR now includes the runtime fixes and regression tests alongside the audit documentation. The implementation includes:
 
 - add consistent provider diagnostics and request correlation in the AI service;
 - replace raw-response logging with safe response metadata;
@@ -38,12 +39,31 @@ This PR records the audit and implementation plan; it does not implement runtime
 - add mocked Anthropic/OpenAI-compatible exception tests and service privacy/correlation tests;
 - run the full PostgreSQL-backed test suite and record exact results.
 
-The issue-by-issue remediation is in [issues-and-fixes.md](issues-and-fixes.md), the proposed architecture is in [implementation.md](implementation.md), and validation requirements are in [testing.md](testing.md).
+The issue-by-issue remediation and its implementation status are in [issues-and-fixes.md](issues-and-fixes.md), the design and code changes are in [implementation.md](implementation.md), and the test coverage/results are in [testing.md](testing.md).
 
 ## Final status
 
-**Audit and documentation prepared. Runtime implementation and the new provider-specific verification remain outstanding.** No tests were run locally; the repository's existing PR CI workflow runs the current full test suite, but that baseline suite does not yet contain the proposed observability-specific tests. Do not treat the proposed fixes as deployed or complete.
+**Runtime implementation and regression tests are included in this feature branch.** No local pytest run was performed. The repository's existing PR CI workflow is the authoritative full-suite verification and must pass before this work is considered ready to merge. Do not treat it as deployed until PR #21 is merged.
 
 ## Pull request
 
 [#21 — AI provider observability audit and remediation plan](https://github.com/tokeniyi/telegram-ai-assessment-bot/pull/21)
+
+
+## Implemented runtime changes
+
+- Correlated AI request IDs across provider attempts, malformed-response retries, chat failures and grading failures.
+- Structured start/success/provider-failure/invalid-response/retry/final-failure events.
+- Safe extraction of provider and SDK diagnostics, including status, error code/type, provider request ID, Retry-After and network cause details.
+- Conservative distinction between rate limits and confirmed quota exhaustion.
+- Removal of raw model response excerpts and model-supplied validation values from AI validation logging.
+- Safe generic provider HTTP error messages.
+- Compatibility with existing ai.request and ai.unavailable event consumers.
+
+## Added regression tests
+
+- tests/test_ai_providers.py
+- tests/test_ai_observability.py
+- Handler correlation assertions in tests/test_chat.py and tests/test_visibility.py.
+
+**Verification:** CI status pending as of this update. No local test execution or live-provider request was performed.
