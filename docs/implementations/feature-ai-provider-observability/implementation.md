@@ -199,4 +199,4 @@ The proposed design above has been applied in the feature branch.
 - Provider error metadata is best-effort and omits missing or unsupported fields. Quota detection is deliberately conservative; unrecognized quota wording is not guessed.
 - No unsanitized exception traceback or provider response body is written by the new AI request lifecycle.
 - This service-level correlation covers the AssessmentAI request path. Direct OCR provider calls and the separate /status health check are not assigned these logical request IDs by this change.
-- CI verification is pending; see testing.md.
+- The expanded regression tests are included; full-suite CI run #65 is in progress. See testing.md for the verification record.
