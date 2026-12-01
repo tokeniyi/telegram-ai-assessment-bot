@@ -355,8 +355,12 @@ class AssessmentAI:
             duration = time.monotonic() - started
             exc.request_id = request_id
             diagnostics = _provider_error_metadata(exc)
+            exc.error_category = diagnostics.get("error_category")
             event(log, "ai.provider.failed", logging.ERROR, **common,
                   duration_seconds=duration, **diagnostics)
+            # Keep the established event for existing Railway filters/alerts.
+            event(log, "ai.unavailable", logging.WARNING, **common,
+                  duration_seconds=duration, error_category=exc.error_category, error=str(exc))
             event(log, "ai.request.failed", logging.ERROR, **common,
                   duration_seconds=duration, **diagnostics)
             if self.observer:
@@ -366,9 +370,10 @@ class AssessmentAI:
             # The adapter received a provider response, but could not use it (e.g. refusal
             # or truncation). This is not an outage and must reset the outage monitor.
             exc.request_id = request_id
+            exc.error_category = "provider_response_rejected"
             event(log, "ai.request.failed", logging.WARNING, **common,
                   duration_seconds=time.monotonic() - started,
-                  error_category="provider_response_rejected",
+                  error_category=exc.error_category,
                   exception_type=type(exc).__name__)
             if self.observer:
                 await self.observer.ai_succeeded()
@@ -402,7 +407,8 @@ class AssessmentAI:
                           attempt=2, reason="invalid_response")
         event(log, "ai.request.failed", logging.ERROR, **common, attempt=2,
               error_category="invalid_response", exception_type="AIError")
-        raise AIError("The AI returned a reply that could not be understood.", request_id=request_id)
+        raise AIError("The AI returned a reply that could not be understood.", request_id=request_id,
+                      error_category="invalid_response")
 
     async def generate(self, material: str, instructions: str | None = None) -> tuple[str, list[dict]]:
         """Return (title, questions) written from the material."""
