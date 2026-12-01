@@ -115,7 +115,7 @@ class AnthropicProvider:
         except sdk.RateLimitError as exc:
             raise AIUnavailable("The AI provider is rate limiting requests. Try again in a minute.") from exc
         except sdk.APIStatusError as exc:
-            raise AIUnavailable(f"The AI provider returned an error ({exc.status_code}): {exc.message}") from exc
+            raise AIUnavailable(f"The AI provider returned an HTTP error ({exc.status_code}).") from exc
         except sdk.APIConnectionError as exc:
             raise AIUnavailable("Could not reach the AI provider. Check the network connection.") from exc
 
@@ -160,7 +160,7 @@ class OpenAICompatibleProvider:
         except sdk.AuthenticationError as exc:
             raise AIUnavailable("The AI provider rejected the API key. Check AI_API_KEY in .env.") from exc
         except sdk.APIStatusError as exc:
-            raise AIUnavailable(f"The AI provider returned an error ({exc.status_code}): {exc.message}") from exc
+            raise AIUnavailable(f"The AI provider returned an HTTP error ({exc.status_code}).") from exc
         except sdk.APIConnectionError as exc:
             raise AIUnavailable("Could not reach the AI provider. Check AI_BASE_URL and the network.") from exc
         return "reachable"
@@ -188,7 +188,7 @@ class OpenAICompatibleProvider:
         except sdk.RateLimitError as exc:
             raise AIUnavailable("The AI provider is rate limiting requests or the quota is used up.") from exc
         except sdk.APIStatusError as exc:
-            raise AIUnavailable(f"The AI provider returned an error ({exc.status_code}): {exc.message}") from exc
+            raise AIUnavailable(f"The AI provider returned an HTTP error ({exc.status_code}).") from exc
         except sdk.APIConnectionError as exc:
             raise AIUnavailable("Could not reach the AI provider. Check AI_BASE_URL and the network.") from exc
 
