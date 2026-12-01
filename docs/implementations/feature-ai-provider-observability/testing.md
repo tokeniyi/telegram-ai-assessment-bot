@@ -5,7 +5,7 @@
 | Feature | AI provider error logging and diagnostics |
 | Branch | **feat/ai-provider-observability-audit** |
 | Pull request | [#21](https://github.com/tokeniyi/telegram-ai-assessment-bot/pull/21) |
-| Status | In review; regression tests added, local test suite not run, PR CI running |
+| Status | Follow-up regression tests included; post-correction full-suite CI verification in progress |
 
 ## 1. Current test coverage
 
@@ -32,10 +32,10 @@ Use mocked SDK clients and exception objects for both provider adapters. Do not 
 | Authentication | Both adapters translate authentication failures into AIUnavailable and preserve the original exception as __cause__. |
 | Rate limit | Both adapters classify rate limits without falsely assuming quota exhaustion. |
 | Quota exhaustion | A reliable provider-specific quota/billing code is classified as quota_exhausted; missing or ambiguous metadata remains rate_limit/rate_limit_unknown. |
-| Invalid model | NotFoundError maps to model_not_found and remains distinct from PermissionDeniedError. |
+| Invalid model / endpoint | Explicit model error code/type maps to model_not_found; explicit endpoint/route code maps to provider_endpoint_error; ambiguous 404 remains provider_http_error. PermissionDeniedError remains distinct. |
 | Permission | PermissionDeniedError maps to permission_denied. |
 | Connection | APIConnectionError maps to network and retains safe cause-class/errno diagnostics where available. |
-| HTTP/status | Other APIStatusError cases retain numeric HTTP status, safe provider code/type and request ID. |
+| HTTP/status | Other APIStatusError cases retain numeric HTTP status and safe provider code/type/request ID; 404 classification requires explicit model or endpoint evidence. |
 | Retry-After | A valid provider header is parsed; missing or malformed values are omitted rather than guessed. |
 | Missing metadata | No request ID, response headers or provider error body does not crash diagnostics extraction. |
 
@@ -110,9 +110,11 @@ The CI workflow at .github/workflows/tests.yml already runs the full pytest suit
 
 ## 6. Verification status
 
-**Tests have been added but not executed locally in this environment.** The repository's existing pull-request workflow automatically runs the full pytest suite with PostgreSQL 16. The latest feature-branch run is pending at the time this file was updated; check the PR's Actions/checks section for the completed result. No live provider API request or production credential is used by the new tests.
+The original full-suite workflow **#64** completed successfully with **366 passed, 2 skipped**. That run predates the follow-up edge-case tests described below and is not the final verification for the current code.
 
-A final implementation report must record exact command output and results. Do not mark a test as passing based only on a source inspection or a mocked design.
+The post-correction full-suite workflow **#65** was triggered for commit `63c835765cfb0f166e2b2544f5d3ebaa317c119c` and was still running when this document was updated. Its completed result must be checked in the PR's Actions/checks section and recorded before merge.
+
+The workflow runs `python -m pytest -q` with PostgreSQL 16. No live provider API request or production credential is used by the provider regression tests. No local pytest run is claimed.
 
 
 ## 7. Tests added in this implementation
