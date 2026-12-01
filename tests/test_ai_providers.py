@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from bot.ai.providers import AIUnavailable, AnthropicProvider, OpenAICompatibleProvider
+from bot.ai.providers import AIError, AIUnavailable, AnthropicProvider, OpenAICompatibleProvider
 
 
 class APIStatusError(Exception):
@@ -171,3 +171,108 @@ def test_network_metadata_preserves_only_safe_cause_information():
     assert fields["cause_errno"] == 101
     assert "network is unreachable" not in str(fields)
     assert "sensitive URL" not in str(fields)
+
+
+
+@pytest.mark.parametrize(
+    ("error_type", "body", "expected"),
+    [
+        (NotFoundError, {"error": {"code": "model_not_found"}}, "model_not_found"),
+        (NotFoundError, {"error": {"type": "model_not_found_error"}}, "model_not_found"),
+        (NotFoundError, {"error": {"code": "endpoint_not_found"}}, "provider_endpoint_error"),
+        (NotFoundError, None, "provider_http_error"),
+        (APIStatusError, {"error": {"code": "model_not_found"}}, "model_not_found"),
+        (APIStatusError, None, "provider_http_error"),
+    ],
+)
+def test_404_classification_requires_explicit_model_or_endpoint_evidence(error_type, body, expected):
+    from bot.ai.service import _provider_error_metadata
+
+    original = error_type(status_code=404)
+    original.body = body
+    error = AIUnavailable("provider returned a not-found response")
+    error.__cause__ = original
+
+    assert _provider_error_metadata(error)["error_category"] == expected
+
+
+@pytest.mark.parametrize(
+    ("error_type", "status", "expected"),
+    [
+        (AuthenticationError, 401, "authentication"),
+        (PermissionDeniedError, 403, "permission_denied"),
+        (RateLimitError, 429, "rate_limit"),
+        (APIStatusError, 503, "provider_http_error"),
+    ],
+)
+def test_known_status_categories_are_preserved(error_type, status, expected):
+    from bot.ai.service import _provider_error_metadata
+
+    original = error_type(status_code=status)
+    error = AIUnavailable("provider returned an HTTP response")
+    error.__cause__ = original
+
+    fields = _provider_error_metadata(error)
+    assert fields["error_category"] == expected
+    assert fields["http_status"] == status
+
+
+def test_missing_provider_metadata_is_omitted_without_crashing():
+    from bot.ai.service import _provider_error_metadata
+
+    original = NotFoundError(status_code=404)
+    original.body = None
+    original.response = None
+    original.request_id = None
+    error = AIUnavailable("provider returned a not-found response")
+    error.__cause__ = original
+
+    fields = _provider_error_metadata(error)
+    assert fields["error_category"] == "provider_http_error"
+    assert fields["http_status"] == 404
+    assert "provider_error_code" not in fields
+    assert "provider_error_type" not in fields
+    assert "provider_request_id" not in fields
+    assert "retry_after_seconds" not in fields
+
+
+def test_malformed_retry_after_is_omitted():
+    from bot.ai.service import _provider_error_metadata
+
+    original = RateLimitError(status_code=429)
+    original.response = SimpleNamespace(headers={"retry-after": "not-a-delay"})
+    error = AIUnavailable("provider rate limited the request")
+    error.__cause__ = original
+
+    assert "retry_after_seconds" not in _provider_error_metadata(error)
+
+
+@pytest.mark.parametrize("provider_type", [AnthropicProvider, OpenAICompatibleProvider])
+async def test_empty_provider_response_is_classified_as_ai_response_error(provider_type):
+    if provider_type is AnthropicProvider:
+        class EmptyMessageStream:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+            async def get_final_message(self):
+                return SimpleNamespace(stop_reason="end_turn", content=[])
+
+        provider = object.__new__(AnthropicProvider)
+        provider._sdk = SDK
+        provider.model = "test-model"
+        provider._client = SimpleNamespace(
+            messages=SimpleNamespace(stream=lambda **kwargs: EmptyMessageStream())
+        )
+        assert await provider._run("system", "user", "test-model") == ""
+    else:
+        provider = make_provider(OpenAICompatibleProvider, None)
+
+        async def empty_create(*args, **kwargs):
+            return SimpleNamespace(choices=[])
+
+        provider._create = empty_create
+        with pytest.raises(AIError, match="empty response"):
+            await provider._run("system", "user", "test-model")
