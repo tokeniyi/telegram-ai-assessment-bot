@@ -3,67 +3,53 @@
 | | |
 |---|---|
 | Feature | AI provider error logging and diagnostics |
-| Branch | **feat/ai-provider-observability-audit** |
+| Branch | `feat/ai-provider-observability-audit` |
 | Pull request | [#21](https://github.com/tokeniyi/telegram-ai-assessment-bot/pull/21) |
-| Status | Documentation PR #21 open for review; remediation remains outstanding |
+| Status | Runtime implementation and follow-up corrections included; final CI verification in progress |
 
-## Accomplished
+## Objective
 
-- Reviewed provider exception handling in bot/ai/providers.py.
-- Reviewed AI request execution, response validation, retry behaviour and observer notifications in bot/ai/service.py.
-- Reviewed structured logging/privacy expectations in bot/logs.py.
-- Reviewed outage monitoring and administrator notifications in bot/alerts.py.
-- Reviewed chat classification and grading failure reporting in bot/handlers/chat.py and bot/handlers/work.py.
-- Compared the findings with the current tests, CI setup and existing implementation-documentation conventions.
-- Documented all seven failure categories, cross-cutting diagnostic gaps, the response-logging privacy issue, event schema, correlation-ID lifecycle, implementation touchpoints and provider-specific test matrix.
-- Implemented the provider/service/handler logging changes and added offline regression tests in this same branch.
+Improve production diagnosis of AI-provider failures without replacing the existing provider, service, monitoring or handler architecture. Protect student, assessment, prompt and provider data from being copied into diagnostic logs.
 
-## Changes and decisions
+The audit baseline is `main` at `721ace12d23012c28dc5adda024df984ab844b91`. The issue-by-issue report records the source-level findings before implementation.
 
-1. **Keep the existing architecture.** Provider adapters should continue translating SDK exceptions; AssessmentAI should own request lifecycle/validation; AIMonitor should continue to track provider availability; handlers should record the operation outcome.
-2. **Do not conflate availability with response quality.** AIUnavailable remains the outage signal. An invalid response or content refusal should be recorded as an AI operation failure without incrementing provider outage state.
-3. **Use one correlation ID per logical request.** A response-validation retry is another attempt of the same operation and retains the same ID.
-4. **Record safe provider metadata.** Include provider, model, operation, SDK exception class, status, scalar provider error code/type, provider request ID, retry delay and connection-cause type only when reliably available.
-5. **Do not log raw prompts or outputs.** The current raw-response excerpt in the validation warning conflicts with the privacy policy documented by bot/logs.py and should be removed.
-6. **Do not add a database migration.** The proposed diagnostic fields can remain in structured logs; no persistent request ledger is justified by the present requirements.
-7. **Test with mocked SDKs.** No real provider request or production credential should be required to test exception mappings.
+## Implemented changes
 
-## Outstanding work
+- Added a request ID for each logical `AssessmentAI` operation and retained it across malformed-response retries.
+- Added structured request-start, success, provider-failure, invalid-response, retry and final-failure events.
+- Promoted successful request visibility to INFO while retaining legacy `ai.request` and `ai.unavailable` events.
+- Added safe provider diagnostics: SDK exception class/category, HTTP status, provider error type/code, provider request ID, Retry-After and network cause type/errno when present.
+- Distinguished quota exhaustion only when a recognized provider code confirms it.
+- Corrected 404 classification: explicit model codes/types map to `model_not_found`; explicit endpoint/route codes map to `provider_endpoint_error`; ambiguous 404s remain `provider_http_error`.
+- Removed raw model output and free-form provider HTTP messages from the relevant diagnostic events.
+- Propagated request IDs into chat classification and grading failure events.
+- Preserved the distinction between `AIUnavailable` (provider unavailability) and `AIError` (response received but unusable).
+- Kept the existing architecture and avoided database migrations or new environment settings.
 
-This PR now includes the runtime fixes and regression tests alongside the audit documentation. The implementation includes:
+## Regression tests
 
-- add consistent provider diagnostics and request correlation in the AI service;
-- replace raw-response logging with safe response metadata;
-- make successful request events visible at INFO;
-- add structured retry/final-failure events and propagate request IDs into relevant handler events;
-- add mocked Anthropic/OpenAI-compatible exception tests and service privacy/correlation tests;
-- run the full PostgreSQL-backed test suite and record exact results.
+- `tests/test_ai_providers.py`: mocked provider exception translation, safe cause chaining, status/category mapping, 404 model-versus-endpoint classification, absent metadata, malformed Retry-After, quota codes and empty responses for both adapters.
+- `tests/test_ai_observability.py`: event levels, request correlation, retries, malformed/empty responses, observer semantics, prompt/output privacy and credential-string privacy in text/JSON logs.
+- `tests/test_chat.py` and `tests/test_visibility.py`: handler-level request correlation.
+- `tests/test_flow.py` and `tests/test_chat.py`: outage simulations use `AIUnavailable` where they represent provider/transport failures.
 
-The issue-by-issue remediation and its implementation status are in [issues-and-fixes.md](issues-and-fixes.md), the design and code changes are in [implementation.md](implementation.md), and the test coverage/results are in [testing.md](testing.md).
+All new provider tests are offline and mocked. They do not use real provider credentials or make live API requests.
 
-## Final status
+## Verification
 
-**Runtime implementation and regression tests are included in this feature branch.** No local pytest run was performed. The repository's existing PR CI workflow is the authoritative full-suite verification and must pass before this work is considered ready to merge. Do not treat it as deployed until PR #21 is merged.
+- Earlier full-suite workflow #64 passed: **366 passed, 2 skipped**. This run predates the follow-up regression tests and must not be treated as verification of those additions.
+- Full-suite workflow #65 was triggered for the follow-up source and test changes at commit `63c835765cfb0f166e2b2544f5d3ebaa317c119c`. It was still running when this document was updated; the final result must be recorded from GitHub Actions before merge.
+- No local pytest run or live-provider verification is claimed.
 
-## Pull request
+## Operational boundaries
 
-[#21 — AI provider observability audit and remediation plan](https://github.com/tokeniyi/telegram-ai-assessment-bot/pull/21)
+- Request correlation covers `AssessmentAI` operations. Direct OCR-provider calls and the separate `/status` health check remain outside this lifecycle.
+- Provider metadata is best-effort. Unavailable fields are omitted rather than inferred.
+- This PR is not deployed until merged into `main`.
 
+## Related documentation
 
-## Implemented runtime changes
-
-- Correlated AI request IDs across provider attempts, malformed-response retries, chat failures and grading failures.
-- Structured start/success/provider-failure/invalid-response/retry/final-failure events.
-- Safe extraction of provider and SDK diagnostics, including status, error code/type, provider request ID, Retry-After and network cause details.
-- Conservative distinction between rate limits and confirmed quota exhaustion.
-- Removal of raw model response excerpts and model-supplied validation values from AI validation logging.
-- Safe generic provider HTTP error messages.
-- Compatibility with existing ai.request and ai.unavailable event consumers.
-
-## Added regression tests
-
-- tests/test_ai_providers.py
-- tests/test_ai_observability.py
-- Handler correlation assertions in tests/test_chat.py and tests/test_visibility.py.
-
-**Verification:** CI status pending as of this update. No local test execution or live-provider request was performed.
+- [Feature overview](overview.md)
+- [Implementation and design](implementation.md)
+- [Issues and fixes](issues-and-fixes.md)
+- [Testing and verification](testing.md)
