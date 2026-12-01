@@ -68,7 +68,7 @@ The implementation should not be considered complete until both provider adapter
 |---|---|---|
 | Invalid API key | authentication | Provider, SDK exception class, status/code/request ID when available |
 | Rate limit / exhausted quota | rate_limit or quota_exhausted | Status, provider code/type, retry delay and request ID when available; quota only with reliable evidence |
-| Invalid model ID | model_not_found | Configured model, provider, status and provider code/request ID |
+| Invalid model ID / endpoint | model_not_found only with an explicit model code/type; provider_endpoint_error with an explicit endpoint/route code; otherwise provider_http_error | Configured model/provider and available status, code/type and request ID |
 | Insufficient permissions | permission_denied | Provider, model, status and provider code/request ID |
 | Network failure | network | SDK exception class and underlying cause class/errno when available |
 | Provider server error | provider_http_error | Numeric status, provider error code/type, request ID and retry metadata |

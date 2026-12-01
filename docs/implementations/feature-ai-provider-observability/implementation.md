@@ -114,11 +114,11 @@ The helper must tolerate different SDK versions and incomplete/malformed error o
 |---|---|
 | `authentication` | SDK authentication exception |
 | `permission_denied` | SDK permission-denied exception |
-| `model_not_found` | SDK not-found exception; keep distinct from 403 |
+| `model_not_found` | Explicit provider error code/type identifies a missing model; a 404 alone is insufficient |
 | `rate_limit` | Rate-limit exception with no reliable quota-exhaustion signal |
 | `quota_exhausted` | Only when a structured provider code/type reliably indicates quota or billing exhaustion |
 | `network` | Connection exception; add a cause subtype when safely available |
-| `provider_http_error` | Other HTTP status/API status failures |
+| `provider_endpoint_error` | Explicit provider error code/type identifies a missing or invalid endpoint/route |\n| `provider_http_error` | Other HTTP status/API status failures, including ambiguous 404s |
 | `provider_response_rejected` | Provider returned a response but the SDK/provider rejected its content or finish reason |
 | `invalid_response` | Response arrived but JSON parsing or application validation failed |
 
@@ -183,7 +183,7 @@ The proposed design above has been applied in the feature branch.
 |---|---|
 | bot/ai/providers.py | AIError now carries request_id and error_category. Provider HTTP error messages no longer interpolate the provider's free-form response message, preventing that content from flowing into logs or administrator error records. |
 | bot/ai/service.py | Each logical JSON operation gets one request ID reused across both validation attempts. Emits ai.request.started, ai.request.succeeded, ai.provider.failed, ai.response.invalid, ai.request.retry and ai.request.failed. Success is visible at INFO. Existing ai.request and ai.unavailable events remain for compatibility. |
-| bot/ai/service.py | Safely extracts SDK exception class, category, HTTP status, scalar provider error type/code, request ID, Retry-After and connection cause class/errno. Quota exhaustion is only classified for a small explicit set of provider codes; otherwise 429 remains rate_limit. |
+| bot/ai/service.py | Safely extracts SDK exception class, category, HTTP status, scalar provider error type/code, request ID, Retry-After and connection cause class/errno. Quota exhaustion is only classified for a small explicit set of provider codes; otherwise 429 remains rate_limit. 404 responses require explicit model or endpoint/route signals; otherwise they remain provider_http_error. |
 | bot/ai/service.py | Removes raw model output and model-supplied validation values from validation logs and final AIError messages. Invalid responses log only attempt, generic validation category, exception class and response character count. |
 | bot/handlers/chat.py | Emits chat.classification.failed with the service request ID and failure category. |
 | bot/handlers/work.py | Adds request ID, failure category and exception class to grading.failed. |
