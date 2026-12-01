@@ -283,7 +283,6 @@ def _provider_error_metadata(error: AIUnavailable) -> dict[str, Any]:
     category_by_exception = {
         "AuthenticationError": "authentication",
         "PermissionDeniedError": "permission_denied",
-        "NotFoundError": "model_not_found",
         "RateLimitError": "rate_limit",
         "APIConnectionError": "network",
     }
@@ -294,11 +293,35 @@ def _provider_error_metadata(error: AIUnavailable) -> dict[str, Any]:
          if base.__name__ in category_by_exception),
         None,
     )
+
+    # A 404 is not sufficient evidence that the configured model is missing:
+    # gateways also use it for invalid routes/endpoints. Prefer an explicit,
+    # bounded provider code/type and keep ambiguous 404s as HTTP errors.
+    is_not_found = status == 404 or any(
+        base.__name__ == "NotFoundError" for base in type(cause).__mro__
+    )
+    if category is None and is_not_found:
+        normalized_code = (provider_error_code or "").lower().replace("-", "_")
+        normalized_type = (provider_error_type or "").lower().replace("-", "_")
+        model_not_found_signals = {
+            "model_not_found", "model_not_available", "unknown_model",
+            "model_not_found_error",
+        }
+        endpoint_not_found_signals = {
+            "endpoint_not_found", "route_not_found", "invalid_endpoint",
+            "unknown_endpoint", "no_such_route",
+        }
+        if normalized_code in model_not_found_signals or normalized_type in model_not_found_signals:
+            category = "model_not_found"
+        elif normalized_code in endpoint_not_found_signals or normalized_type in endpoint_not_found_signals:
+            category = "provider_endpoint_error"
+        else:
+            category = "provider_http_error"
+
     if category is None:
         category = {
             401: "authentication",
             403: "permission_denied",
-            404: "model_not_found",
             429: "rate_limit",
         }.get(status, "provider_http_error" if status is not None else "provider_error")
 
