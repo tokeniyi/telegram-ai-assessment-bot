@@ -287,7 +287,13 @@ def _provider_error_metadata(error: AIUnavailable) -> dict[str, Any]:
         "RateLimitError": "rate_limit",
         "APIConnectionError": "network",
     }
-    category = category_by_exception.get(exception_type)
+    # Inspect the MRO so SDK subclasses such as APITimeoutError retain their
+    # parent category instead of falling through to a generic provider error.
+    category = next(
+        (category_by_exception[base.__name__] for base in type(cause).__mro__
+         if base.__name__ in category_by_exception),
+        None,
+    )
     if category is None:
         category = {
             401: "authentication",
