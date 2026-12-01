@@ -4,8 +4,8 @@
 |---|---|
 | Feature | AI provider error logging and diagnostics |
 | Branch | `feat/ai-provider-observability-audit` |
-| Pull request | Not opened yet |
-| Status | Proposed; no runtime code changes in this branch |
+| Pull request | [#21](https://github.com/tokeniyi/telegram-ai-assessment-bot/pull/21) |
+| Status | In review; proposed plan only, no runtime code changes |
 
 ## 1. Design principles
 
