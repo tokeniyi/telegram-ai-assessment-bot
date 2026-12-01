@@ -179,6 +179,29 @@ async def test_malformed_reply_is_retried(harness):
     assert len(chat_calls(h)) == 2
 
 
+async def test_chat_failure_event_shares_the_service_request_id(harness, caplog):
+    import logging
+
+    caplog.set_level(logging.DEBUG)
+    h = harness
+    h.ai.error = AIUnavailable("provider unavailable")
+
+    await h.text(STUDENT_ID, "hello")
+
+    service_failures = [
+        record for record in caplog.records
+        if getattr(record, "event", None) == "ai.request.failed"
+    ]
+    handler_failures = [
+        record for record in caplog.records
+        if getattr(record, "event", None) == "chat.classification.failed"
+    ]
+    assert len(service_failures) == 1 and len(handler_failures) == 1
+    assert service_failures[0].fields["request_id"]
+    assert handler_failures[0].fields["request_id"] == service_failures[0].fields["request_id"]
+    assert handler_failures[0].fields["error_category"] == "provider_error"
+
+
 # ── settings and concurrency ─────────────────────────────────────────────
 async def test_chat_switched_off_keeps_the_old_behaviour(make_harness):
     h = await make_harness(allow_chat=False)
