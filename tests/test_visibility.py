@@ -28,7 +28,12 @@ from tests.conftest import ADMIN_ID, STUDENT_ID, Crash
 from tests.test_deploy import ROOT, ThreadedFakeBotAPI, bot_env, free_port, health
 from tests.test_recovery import STUDENTS, draft_with_students, expire_grading_leases
 
+class APIConnectionError(Exception):
+    pass
+
+
 DOWN = AIUnavailable("Could not reach the AI provider. Check AI_BASE_URL and the network.")
+DOWN.__cause__ = APIConnectionError("connection refused")
 
 
 async def status_text(h):
@@ -426,7 +431,10 @@ async def test_failures_are_logged_as_events(harness, caplog):
     await h.press(STUDENTS[0], "ans:submit:1")
     (failed,) = events(caplog, "grading.failed")
     assert failed.levelno == logging.ERROR and "Could not reach" in failed.fields["error"]
-    assert events(caplog, "ai.unavailable")[0].fields["kind"] == "grade"
+    (unavailable,) = events(caplog, "ai.unavailable")
+    assert unavailable.fields["kind"] == "grade"
+    assert failed.fields["request_id"] == unavailable.fields["request_id"]
+    assert failed.fields["error_category"] == "network"
 
 
 def test_json_lines_carry_the_event_fields():

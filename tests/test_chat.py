@@ -2,7 +2,7 @@
 
 import json
 
-from bot.ai import AIError
+from bot.ai import AIError, AIUnavailable
 from bot.ai.service import AssessmentAI
 from bot.handlers.chat import looks_like_answer
 from tests.conftest import ADMIN_ID, STUDENT_ID
@@ -153,7 +153,7 @@ async def test_undo_of_the_only_message_clears_the_draft(harness):
 async def test_ai_down_keeps_answer_looking_text(harness):
     h = harness
     await publish(h)
-    h.ai.error = AIError("down")
+    h.ai.error = AIUnavailable("down")
     await h.text(STUDENT_ID, "1. B")
     assert h.tg.last_keyboard(STUDENT_ID) == ["ans:submit:1", "ans:undo:1", "ans:clear:0"]
     await h.text(STUDENT_ID, "more of my answer without a number")  # a draft exists: still an answer
@@ -163,7 +163,7 @@ async def test_ai_down_keeps_answer_looking_text(harness):
 async def test_ai_down_does_not_save_small_talk(harness):
     h = harness
     await publish(h)
-    h.ai.error = AIError("down")
+    h.ai.error = AIUnavailable("down")
     await h.text(STUDENT_ID, "hey")
     assert "could not reach my AI" in h.tg.texts(STUDENT_ID)[-1]
     h.ai.error = None
@@ -177,6 +177,29 @@ async def test_malformed_reply_is_retried(harness):
     await h.text(STUDENT_ID, "hey")
     assert h.tg.texts(STUDENT_ID)[-1] == "Hello there!"
     assert len(chat_calls(h)) == 2
+
+
+async def test_chat_failure_event_shares_the_service_request_id(harness, caplog):
+    import logging
+
+    caplog.set_level(logging.DEBUG)
+    h = harness
+    h.ai.error = AIUnavailable("provider unavailable")
+
+    await h.text(STUDENT_ID, "hello")
+
+    service_failures = [
+        record for record in caplog.records
+        if getattr(record, "event", None) == "ai.request.failed"
+    ]
+    handler_failures = [
+        record for record in caplog.records
+        if getattr(record, "event", None) == "chat.classification.failed"
+    ]
+    assert len(service_failures) == 1 and len(handler_failures) == 1
+    assert service_failures[0].fields["request_id"]
+    assert handler_failures[0].fields["request_id"] == service_failures[0].fields["request_id"]
+    assert handler_failures[0].fields["error_category"] == "provider_error"
 
 
 # ── settings and concurrency ─────────────────────────────────────────────

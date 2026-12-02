@@ -6,6 +6,9 @@ import json
 import logging
 import re
 import time
+import uuid
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any, Protocol
 
 from ..logs import event
@@ -219,6 +222,136 @@ def normalize_grades(payload: dict[str, Any], questions: list[dict[str, Any]]) -
     return results, str(payload.get("overall_feedback") or "").strip()
 
 
+def _safe_log_value(value: Any, limit: int = 128) -> str | None:
+    """Return a bounded identifier-like scalar; never serialize arbitrary provider payloads."""
+    if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+        return None
+    text = str(value).strip()
+    if not text or len(text) > limit:
+        return None
+    cleaned = re.sub(r"[^A-Za-z0-9_.:/-]", "_", text)
+    return cleaned or None
+
+
+def _retry_after_seconds(headers: Any) -> float | None:
+    """Read Retry-After without assuming a delay when the header is absent or invalid."""
+    if not headers or not hasattr(headers, "get"):
+        return None
+    raw = headers.get("retry-after")
+    if raw is None:
+        return None
+    try:
+        value = float(raw)
+        return value if value >= 0 and value < 86400 * 30 else None
+    except (TypeError, ValueError):
+        try:
+            moment = parsedate_to_datetime(str(raw))
+            if moment.tzinfo is None:
+                moment = moment.replace(tzinfo=timezone.utc)
+            return max(0.0, (moment - datetime.now(timezone.utc)).total_seconds())
+        except (TypeError, ValueError, OverflowError):
+            return None
+
+
+def _provider_error_metadata(error: AIUnavailable) -> dict[str, Any]:
+    """Extract safe, structured metadata from a chained SDK exception."""
+    cause = error.__cause__
+    if cause is None:
+        return {"error_category": "provider_error"}
+
+    exception_type = type(cause).__name__
+    status = getattr(cause, "status_code", None)
+    if not isinstance(status, int):
+        status = None
+
+    body = getattr(cause, "body", None)
+    payload = body.get("error", body) if isinstance(body, dict) else {}
+    if not isinstance(payload, dict):
+        payload = {}
+    provider_error_type = _safe_log_value(payload.get("type"))
+    provider_error_code = _safe_log_value(payload.get("code"))
+
+    response = getattr(cause, "response", None)
+    headers = getattr(response, "headers", None)
+    request_id = _safe_log_value(getattr(cause, "request_id", None))
+    if request_id is None and headers is not None and hasattr(headers, "get"):
+        for header in ("x-request-id", "request-id", "anthropic-request-id"):
+            request_id = _safe_log_value(headers.get(header))
+            if request_id:
+                break
+
+    category_by_exception = {
+        "AuthenticationError": "authentication",
+        "PermissionDeniedError": "permission_denied",
+        "RateLimitError": "rate_limit",
+        "APIConnectionError": "network",
+    }
+    # Inspect the MRO so SDK subclasses such as APITimeoutError retain their
+    # parent category instead of falling through to a generic provider error.
+    category = next(
+        (category_by_exception[base.__name__] for base in type(cause).__mro__
+         if base.__name__ in category_by_exception),
+        None,
+    )
+
+    # A 404 is not sufficient evidence that the configured model is missing:
+    # gateways also use it for invalid routes/endpoints. Prefer an explicit,
+    # bounded provider code/type and keep ambiguous 404s as HTTP errors.
+    is_not_found = status == 404 or any(
+        base.__name__ == "NotFoundError" for base in type(cause).__mro__
+    )
+    if category is None and is_not_found:
+        normalized_code = (provider_error_code or "").lower().replace("-", "_")
+        normalized_type = (provider_error_type or "").lower().replace("-", "_")
+        model_not_found_signals = {
+            "model_not_found", "model_not_available", "unknown_model",
+            "model_not_found_error",
+        }
+        endpoint_not_found_signals = {
+            "endpoint_not_found", "route_not_found", "invalid_endpoint",
+            "unknown_endpoint", "no_such_route",
+        }
+        if normalized_code in model_not_found_signals or normalized_type in model_not_found_signals:
+            category = "model_not_found"
+        elif normalized_code in endpoint_not_found_signals or normalized_type in endpoint_not_found_signals:
+            category = "provider_endpoint_error"
+        else:
+            category = "provider_http_error"
+
+    if category is None:
+        category = {
+            401: "authentication",
+            403: "permission_denied",
+            429: "rate_limit",
+        }.get(status, "provider_http_error" if status is not None else "provider_error")
+
+    if category == "rate_limit":
+        normalized_code = (provider_error_code or "").lower().replace("-", "_")
+        if normalized_code in {
+            "insufficient_quota", "quota_exceeded", "billing_hard_limit_reached",
+            "billing_not_active", "credit_balance_too_low",
+        }:
+            category = "quota_exhausted"
+
+    metadata: dict[str, Any] = {
+        "error_category": category,
+        "exception_type": exception_type,
+        "http_status": status,
+        "provider_error_type": provider_error_type,
+        "provider_error_code": provider_error_code,
+        "provider_request_id": request_id,
+        "retry_after_seconds": _retry_after_seconds(headers),
+    }
+
+    inner = getattr(cause, "__cause__", None) or getattr(cause, "__context__", None)
+    if inner is not None:
+        metadata["cause_type"] = type(inner).__name__
+        errno = getattr(inner, "errno", None)
+        if isinstance(errno, int):
+            metadata["cause_errno"] = errno
+    return {key: value for key, value in metadata.items() if value is not None}
+
+
 class AIObserver(Protocol):
     """Told the outcome of every request, to follow whether the provider is up (bot/alerts.py)."""
 
@@ -235,34 +368,80 @@ class AssessmentAI:
         self.max_questions = max_questions
         self.observer = observer
 
-    async def _complete(self, kind: str, system: str, user: str) -> str:
-        """One request to the provider, logged and reported to the observer."""
+    async def _complete(
+        self, kind: str, system: str, user: str, request_id: str, attempt: int,
+    ) -> str:
+        """Execute one provider attempt and attach its outcome to a logical request ID."""
+        provider = getattr(self.provider, "name", None)
+        model = getattr(self.provider, "model", None)
+        common = dict(request_id=request_id, provider=provider, model=model,
+                      operation=kind, attempt=attempt)
         started = time.monotonic()
+        event(log, "ai.request.started", logging.DEBUG, **common)
         try:
             reply = await self.provider.complete(system, user)
         except AIUnavailable as exc:
-            event(log, "ai.unavailable", logging.WARNING, kind=kind, model=getattr(self.provider, "model", None),
-                  seconds=time.monotonic() - started, error=str(exc))
+            duration = time.monotonic() - started
+            exc.request_id = request_id
+            diagnostics = _provider_error_metadata(exc)
+            exc.error_category = diagnostics.get("error_category")
+            event(log, "ai.provider.failed", logging.ERROR, **common,
+                  duration_seconds=duration, **diagnostics)
+            # Keep the established event for existing Railway filters/alerts.
+            event(log, "ai.unavailable", logging.WARNING, **common, kind=kind,
+                  duration_seconds=duration, seconds=duration,
+                  error_category=exc.error_category, error=str(exc))
+            event(log, "ai.request.failed", logging.ERROR, **common,
+                  duration_seconds=duration, **diagnostics)
             if self.observer:
                 await self.observer.ai_unavailable(exc)
             raise
-        event(log, "ai.request", logging.DEBUG, kind=kind, model=getattr(self.provider, "model", None),
-              seconds=time.monotonic() - started)
+        except AIError as exc:
+            # The adapter received a provider response, but could not use it (e.g. refusal
+            # or truncation). This is not an outage and must reset the outage monitor.
+            exc.request_id = request_id
+            exc.error_category = "provider_response_rejected"
+            event(log, "ai.request.failed", logging.WARNING, **common,
+                  duration_seconds=time.monotonic() - started,
+                  error_category=exc.error_category,
+                  exception_type=type(exc).__name__)
+            if self.observer:
+                await self.observer.ai_succeeded()
+            raise
+
+        duration = time.monotonic() - started
+        event(log, "ai.request.succeeded", logging.INFO, **common, duration_seconds=duration,
+              response_length=len(reply))
+        # Keep the original DEBUG event for consumers that already filter by ai.request.
+        event(log, "ai.request", logging.DEBUG, kind=kind, model=model, seconds=duration,
+              request_id=request_id, provider=provider, operation=kind, attempt=attempt)
         if self.observer:
-            await self.observer.ai_succeeded()  # a reply arrived, usable or not: the provider is up
+            await self.observer.ai_succeeded()
         return reply
 
     async def _json_call(self, system: str, user: str, validate, kind: str = "other"):
-        """Call the model and validate its JSON, retrying once if the reply is malformed."""
-        last_error: Exception | None = None
+        """Call the model, correlate retries, and validate without logging response content."""
+        request_id = f"req_{uuid.uuid4().hex[:12]}"
+        provider = getattr(self.provider, "name", None)
+        model = getattr(self.provider, "model", None)
+        common = dict(request_id=request_id, provider=provider, model=model, operation=kind)
         for attempt in (1, 2):
-            reply = await self._complete(kind, system, user)
+            reply = await self._complete(kind, system, user, request_id, attempt)
             try:
                 return validate(parse_json_object(reply))
             except (ValueError, TypeError) as exc:
-                last_error = exc
-                log.warning("Unusable AI reply (attempt %d): %s | %.300s", attempt, exc, reply)
-        raise AIError(f"The AI returned a reply that could not be understood ({last_error}).")
+                # Validation exceptions can include model-supplied values (e.g. an unknown
+                # intent). Log only a stable category and exception class, never the value.
+                event(log, "ai.response.invalid", logging.WARNING, **common, attempt=attempt,
+                      validation_error="invalid_json_or_schema",
+                      exception_type=type(exc).__name__, response_length=len(reply))
+                if attempt == 1:
+                    event(log, "ai.request.retry", logging.WARNING, **common,
+                          attempt=2, reason="invalid_response")
+        event(log, "ai.request.failed", logging.ERROR, **common, attempt=2,
+              error_category="invalid_response", exception_type="AIError")
+        raise AIError("The AI returned a reply that could not be understood.", request_id=request_id,
+                      error_category="invalid_response")
 
     async def generate(self, material: str, instructions: str | None = None) -> tuple[str, list[dict]]:
         """Return (title, questions) written from the material."""
